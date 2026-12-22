@@ -28,7 +28,7 @@ Maintainer notes for numr-desktop. User-facing documentation lives in `README.md
 2. Bump `version` in `Cargo.toml`; run `cargo build` so `Cargo.lock` follows. `tauri.conf.json` has no version field on purpose and inherits this one.
 3. Write `docs/releases/vX.Y.Z.md`.
 4. Gates: `sh scripts/build-ui.sh`, `cargo fmt --all -- --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo tauri build --bundles deb`, and `makepkg` of `aur-git/PKGBUILD` in a scratch directory.
-5. Commit, then tag `vX.Y.Z` and push the tag. `.github/workflows/release.yml` verifies the tag matches `Cargo.toml` and that the notes file exists, builds on `ubuntu-22.04`, `ubuntu-22.04-arm`, `macos-latest` (arm64) and `macos-15-intel` with `tauri-action`, publishes the GitHub release, then updates the AUR package and the Homebrew cask. Pre-release tags (containing `-`) skip AUR and Homebrew.
+5. Commit, then tag `vX.Y.Z` and push the tag. `.github/workflows/release.yml` verifies the tag matches `Cargo.toml` and that the notes file exists, builds on `ubuntu-22.04`, `ubuntu-22.04-arm` and `macos-15-intel` (both macOS architectures) with `tauri-action`, publishes the GitHub release, then updates the AUR package and the Homebrew cask. Pre-release tags (containing `-`) skip AUR and Homebrew.
 6. Afterwards check the AUR page and `brew install --cask numr-desktop` on a Mac.
 
 Asset names the packaging relies on: `numr_X.Y.Z_amd64.deb`, `numr_X.Y.Z_arm64.deb`, `numr_X.Y.Z_aarch64.dmg`, `numr_X.Y.Z_x64.dmg`. Changing `productName` changes them and the `aur/`, `homebrew/`, and workflow references.
