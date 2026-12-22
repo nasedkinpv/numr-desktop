@@ -10,7 +10,7 @@ use std::{
     },
 };
 
-use numr_core::{Decimal, RateCache};
+use numr_core::{persistence::atomic_write, Decimal, RateCache};
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -35,6 +35,9 @@ struct Inbox {
 #[derive(Default)]
 struct Document {
     path: Mutex<Option<PathBuf>>,
+    /// Files handed to the webview, by id. Until it accepts one, saving still
+    /// goes to the previous file: the user may refuse to drop unsaved changes.
+    offered: Mutex<Vec<PathBuf>>,
 }
 
 const LAST_DOCUMENT_FILE: &str = "last-document";
@@ -54,6 +57,7 @@ fn main() {
         .manage(Document::default())
         .invoke_handler(tauri::generate_handler![
             pending_documents,
+            accept_document,
             open_document_dialog,
             save_document,
             save_document_as,
@@ -71,7 +75,9 @@ fn main() {
             install_tray(app.handle())?;
             let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
             if args.is_empty() {
-                open_paths(app.handle(), last_document(app.handle()));
+                if let Some(path) = last_document(app.handle()) {
+                    offer(app.handle(), path, true);
+                }
             } else {
                 open_paths(app.handle(), args);
             }
@@ -114,6 +120,21 @@ fn pending_documents(inbox: State<'_, Inbox>) -> Vec<serde_json::Value> {
     let mut queued = inbox.queued.lock().expect("inbox poisoned");
     inbox.ready.store(true, Ordering::SeqCst);
     std::mem::take(&mut *queued)
+}
+
+/// The webview replaced its text with an offered document.
+#[tauri::command]
+fn accept_document(app: AppHandle, id: usize) {
+    let path = app
+        .state::<Document>()
+        .offered
+        .lock()
+        .expect("document poisoned")
+        .get(id)
+        .cloned();
+    if path.is_some() {
+        set_current_path(&app, path);
+    }
 }
 
 /// Async so the blocking dialog runs off the main thread.
@@ -236,18 +257,36 @@ fn pick_and_open(app: &AppHandle) {
 
 fn open_paths(app: &AppHandle, paths: impl IntoIterator<Item = PathBuf>) {
     for path in paths {
-        match fs::read_to_string(&path) {
-            Ok(content) => {
-                set_current_path(app, Some(path.clone()));
-                deliver(app, content, file_name(&path));
-            }
-            Err(error) => eprintln!("numr: failed to open {}: {error}", path.display()),
-        }
+        offer(app, path, false);
     }
 }
 
+/// Hand a file to the webview. `restored` marks the document of the last
+/// session, whose unsaved edits the webview may still have.
+fn offer(app: &AppHandle, path: PathBuf, restored: bool) {
+    let content = match fs::read_to_string(&path) {
+        Ok(content) => content,
+        Err(error) => {
+            eprintln!("numr: failed to open {}: {error}", path.display());
+            return;
+        }
+    };
+    let name = file_name(&path);
+    let id = {
+        let document = app.state::<Document>();
+        let mut offered = document.offered.lock().expect("document poisoned");
+        offered.push(path);
+        offered.len() - 1
+    };
+    deliver(
+        app,
+        serde_json::json!({ "id": id, "content": content, "name": name, "restored": restored }),
+    );
+}
+
 fn write_document(app: &AppHandle, path: &Path, content: &str) -> Result<String, String> {
-    fs::write(path, content).map_err(|error| format!("{}: {error}", path.display()))?;
+    atomic_write(path, content.as_bytes())
+        .map_err(|error| format!("{}: {error}", path.display()))?;
     set_current_path(app, Some(path.to_path_buf()));
     Ok(file_name(path).unwrap_or_default())
 }
@@ -293,8 +332,7 @@ fn last_document(app: &AppHandle) -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
-fn deliver(app: &AppHandle, content: String, name: Option<String>) {
-    let payload = serde_json::json!({ "content": content, "name": name });
+fn deliver(app: &AppHandle, payload: serde_json::Value) {
     let inbox = app.state::<Inbox>();
     let mut queued = inbox.queued.lock().expect("inbox poisoned");
     if inbox.ready.load(Ordering::SeqCst) {
