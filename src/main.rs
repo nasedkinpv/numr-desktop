@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::{
+    collections::HashMap,
     fs,
     path::{Path, PathBuf},
     sync::{
@@ -9,6 +10,7 @@ use std::{
     },
 };
 
+use numr_core::{Decimal, RateCache};
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -209,27 +211,12 @@ fn shared_rates() -> Option<serde_json::Value> {
         .then(|| serde_json::json!({ "rates": rates, "timestamp": timestamp * 1000 }))
 }
 
-/// Writes rates fetched by the webview in numr-core's format, atomically.
+/// Saves rates fetched by the webview so that the TUI and CLI accept them.
 #[tauri::command]
-fn store_shared_rates(
-    rates: serde_json::Map<String, serde_json::Value>,
-    timestamp: u64,
-) -> Result<(), String> {
-    let path = shared_rates_path().ok_or("no config directory")?;
-    let content = serde_json::to_string_pretty(&serde_json::json!({
-        "timestamp": timestamp / 1000,
-        "rates": rates,
-    }))
-    .map_err(|e| e.to_string())?;
-    let parent = path.parent().ok_or("no parent directory")?;
-    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    let temp = parent.join(format!(".rates.json.{}", std::process::id()));
-    fs::write(&temp, content)
-        .and_then(|_| fs::rename(&temp, &path))
-        .map_err(|e| {
-            let _ = fs::remove_file(&temp);
-            format!("{}: {e}", path.display())
-        })
+fn store_shared_rates(rates: HashMap<String, Decimal>) -> Result<(), String> {
+    RateCache::new()
+        .save_to_file(&rates)
+        .map_err(|error| error.to_string())
 }
 
 // ---------------------------------------------------------------------------
@@ -477,5 +464,22 @@ fn linux_webkit_workarounds() {
         {
             std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn webview_rates_are_accepted_by_the_native_cache() {
+        let rates: HashMap<String, Decimal> =
+            serde_json::from_value(serde_json::json!({ "EUR": 0.92, "KRW": 1400, "BTC": 95000.5 }))
+                .unwrap();
+        let path = std::env::temp_dir().join(format!("numr-desktop-{}.json", std::process::id()));
+        RateCache::new().save_to_path(&path, &rates).unwrap();
+        let loaded = RateCache::new().load_from_path(&path);
+        fs::remove_file(&path).unwrap();
+        assert!(loaded.unwrap().is_some());
     }
 }

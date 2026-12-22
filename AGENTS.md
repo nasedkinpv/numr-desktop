@@ -4,7 +4,7 @@ Maintainer notes for numr-desktop. User-facing documentation lives in `README.md
 
 ## Repository Layout
 
-- `src/main.rs`: the whole Tauri shell. Window, tray, macOS menu, file dialogs, `.numr` opening (CLI arguments, second instance, drag-and-drop, macOS `Opened`), the open-file state (Save, Save As, last document remembered in the app config directory), the exchange-rate cache shared with the TUI/CLI (`rates.json` in numr-core's format and location, 1-hour expiry), and the commands the webview may call.
+- `src/main.rs`: the whole Tauri shell. Window, tray, macOS menu, file dialogs, `.numr` opening (CLI arguments, second instance, drag-and-drop, macOS `Opened`), the open-file state (Save, Save As, last document remembered in the app config directory), the exchange-rate cache shared with the TUI/CLI (`rates.json`, 1-hour expiry; written by `numr-core` so the format cannot drift), and the commands the webview may call.
 - `numr-web/`: git submodule. The frontend (`desktop/index.html`, `desktop/index.js`, shared `app.js`, WASM packages) is owned there; this repository never edits it. `scripts/build-ui.sh` copies what the webview needs into `dist/` before every dev run and build. `NUMR_WEB_DIR=../numr-web` points it at a sibling checkout for side-by-side work.
 - `capabilities/default.json`: the complete ACL for the main window. Keep it minimal; file paths never cross the webview boundary because dialogs and file I/O run in Rust.
 - `packaging/`: Linux `.desktop` template (adds `%F` so file managers can open documents) and the `text/x-numr` MIME definition. Tauri's default template provides neither.
@@ -24,7 +24,7 @@ Maintainer notes for numr-desktop. User-facing documentation lives in `README.md
 
 ## Release Checklist
 
-1. In numr-web, make sure the desktop bridge and web runtime are at the state to ship, then update the submodule pointer here: `git -C numr-web checkout <commit>` and `git add numr-web`.
+1. In numr-web, make sure the desktop bridge and web runtime are at the state to ship, then update the submodule pointer here: `git -C numr-web checkout <commit>` and `git add numr-web`. Set the `numr-core` tag in `Cargo.toml` to the same release.
 2. Bump `version` in `Cargo.toml`; run `cargo build` so `Cargo.lock` follows. `tauri.conf.json` has no version field on purpose and inherits this one.
 3. Write `docs/releases/vX.Y.Z.md`.
 4. Gates: `sh scripts/build-ui.sh`, `cargo fmt --all -- --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo tauri build --bundles deb`, and `makepkg` of `aur-git/PKGBUILD` in a scratch directory.
