@@ -2375,8 +2375,8 @@ dependencies = [
 
 [[package]]
 name = "numr-core"
-version = "0.11.1"
-source = "git+https://github.com/nasedkinpv/numr?tag=v0.11.1#0a4e97622f10f27fcb6e137fba4c5e702fd31492"
+version = "0.12.0"
+source = "git+https://github.com/nasedkinpv/numr?tag=v0.12.0#fa2e1a91be2c971252d42ed2d70a93e6099cfa3e"
 dependencies = [
  "atomic-write-file",
  "directories",
@@ -2390,7 +2390,7 @@ dependencies = [
 
 [[package]]
 name = "numr-desktop"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "directories",
  "numr-core",
